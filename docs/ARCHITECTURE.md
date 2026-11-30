@@ -62,9 +62,29 @@ const feed = useSharedSlice(vm.feedSlice);
 
 | 参数 / 配置 | 所在位置 | 为什么这样配 |
 | :--- | :--- | :--- |
-| `target = "es2015"` | `js { compilerOptions { ... } }` | 启用原生 ES class 与现代语法，显著减小 Kotlin/JS 产物体积；Kotlin 2.4 的 JS 编译器仅接受 `"es5"` 或 `"es2015"`（传 `"es2020"` 会直接报不支持）。微信开发者工具与 Vite 会统一负责向下兼容转译。 |
+| `target = "es2015"` | `js { compilerOptions { ... } }` | 启用原生 ES class 与现代语法，显著减小 Kotlin/JS 产物体积；Kotlin 2.4 的 JS 编译器仅接受 `"es5"` 或 `"es2015"`（传 `"es2020"` 会直接报不支持）。现代微信基础库原生支持 ES2015，**上传时切勿开启 `miniprogram-ci` 的 `es6: true`**（详见第 5 节）。 |
 | `-Xes-long-as-bigint` | `js { compilerOptions { freeCompilerArgs } }` | 不开此参数时，Kotlin/JS 会用装箱类 `{ low_, high_ }` + 软件 64 位算术函数模拟 `Long`，增大标准库体积且拖慢计算；开启后 Kotlin **内部** `Long` 运算直接编译为原生 JS `BigInt`（iOS JSCore 与 Android V8 微信真机均已实测支持），同时在跨出边界进入 Vue / 微信 `setData` 前由 `PlainJsEncoder`（[WA-001](WORKAROUNDS.md#wa-001)）统一转为 `string`，兼得内部精简高效与外部 `setData` 绝对安全。 |
 | `useEsModules()` + `binaries.library()` | `js { ... }` | 输出标准 ES Module 库而非自包含可执行文件，让前端 Vite 5 / Rollup 接管 Tree-Shaking、Terser 压缩与分包切分。 |
 | `kotlin.js.ir.output.granularity=per-file` | `gradle.properties` | 按 Kotlin 源文件粒度输出 `.mjs`，是 Rollup 精准 Tree-Shaking 与 `vitePluginUniKmpSplit` 按分包拆出业务代码（[WA-004](WORKAROUNDS.md#wa-004)）的必要前提。 |
 | `kotlin.js.yarn=false` + 禁用 `kotlinNpmInstall` | `gradle.properties` / 根 `build.gradle.kts` | 纯 Kotlin/JS 库零外部 npm 依赖时，阻止 Kotlin Gradle 插件联网拉取冗余测试工具链（[WA-003](WORKAROUNDS.md#wa-003)）。 |
+
+---
+
+## 5. CI 构建与微信小程序上传常见陷阱
+
+1. **微信小程序上传时必须关闭 `es6: true`（防主包暴涨 ~15%）**
+   - `miniprogram-ci`（以及微信开发者工具的「ES6 转 ES5」）开启 `es6: true` 后，会对 `common/vendor.js` 里 Kotlin/JS `target = "es2015"` 生成的大量原生 `class` 做 Babel 降级并注入大量 `_createClass` / `_inherits` 辅助代码。
+   - 实测会导致主包在编译上传阶段凭空膨胀 **+15% 左右**（容易直接撞破微信 2048 KB 主包上限）。
+   - 由于 `-Xes-long-as-bigint`（[WA-001](WORKAROUNDS.md#wa-001)）本身已要求现代微信基础库（原生支持 ES2015 与 `BigInt`），`miniprogram-ci` 的 `setting` 应明确设置 `es6: false`、`es7: false`、`minifyJS: true`。
+
+2. **Gradle 9 的 `gradle/gradle-daemon-jvm.properties` 会覆盖 CI 的 `JAVA_HOME`**
+   - 若 IDE 为 KMP 工程自动生成了 `gradle/gradle-daemon-jvm.properties`（例如锁定 `toolchainVendor=AZUL`、`toolchainVersion=21` 与 `api.foojay.io` 下载地址），Gradle 9 会优先遵循该文件而忽略容器的 `JAVA_HOME` / `-Dorg.gradle.java.home`，在离线或受限网络 CI 中直接报 `Toolchain auto-provisioning is not enabled`。
+   - 建议在 CI 构建脚本中临时移开该文件（或不要锁定特定 JDK 厂商），并配合 `-Porg.gradle.java.installations.auto-download=false -Porg.gradle.java.installations.auto-detect=false` 直接使用 CI 预装的 JDK 17+。
+
+3. **无 Android SDK 的前端 CI 按需裁剪 Gradle 模块**
+   - 若业务 Monorepo 同时包含 Android / Compose Multiplatform 与 uni-app，建议在 `settings.gradle.kts` 中支持类似 `-PuniAppOnly=true` 的属性，在前端 CI 仅加载 `:shared`、`:sharedJs` 与 `:sharedTsGen`，跳过 `:androidApp` 等原生模块，避免前端容器安装 Android SDK 并显著缩短配置耗时。
+
+4. **受限网络 CI 用 `--init-script` 注入镜像，而非污染仓库配置**
+   - 在无法直连境外源的 CI 环境中，通过 Gradle `--init-script` 在 `gradle.beforeSettings` 阶段对 `pluginManagement.repositories.all` 与 `dependencyResolutionManagement.repositories.all` 动态重写仓库 URL，可同时覆盖主工程与 `includeBuild` 依赖，无需改动开源库或本地开发配置。
+
 
