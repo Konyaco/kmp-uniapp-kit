@@ -72,10 +72,16 @@ const feed = useSharedSlice(vm.feedSlice);
 
 ## 5. CI 构建与微信小程序上传常见陷阱
 
-1. **微信小程序上传时必须关闭 `es6: true`（防主包暴涨 ~15%）**
-   - `miniprogram-ci`（以及微信开发者工具的「ES6 转 ES5」）开启 `es6: true` 后，会对 `common/vendor.js` 里 Kotlin/JS `target = "es2015"` 生成的大量原生 `class` 做 Babel 降级并注入大量 `_createClass` / `_inherits` 辅助代码。
-   - 实测会导致主包在编译上传阶段凭空膨胀 **+15% 左右**（容易直接撞破微信 2048 KB 主包上限）。
-   - 由于 `-Xes-long-as-bigint`（[WA-001](WORKAROUNDS.md#wa-001)）本身已要求现代微信基础库（原生支持 ES2015 与 `BigInt`），`miniprogram-ci` 的 `setting` 应明确设置 `es6: false`、`es7: false`、`minifyJS: true`。
+1. **微信小程序上传时关闭 `es6: true`，并用 Vite `esbuild` 精准降级 ES2020 语法**
+   - `miniprogram-ci`（以及微信开发者工具的「ES6 转 ES5」）开启 `es6: true` 后，会对 `common/vendor.js` 里 Kotlin/JS `target = "es2015"` 生成的大量原生 `class` 做 Babel 降级并注入大量 `_createClass` / `_inherits` 辅助代码，实测导致主包凭空膨胀 **+15% 左右**（容易直接撞破微信 2048 KB 主包上限）。
+   - 但直接把 `es6` 设为 `false` 后，微信服务端校验器（`errcode: -80057`）仍不接受 ES2020 的 `??` / `?.` 等语法。
+   - **最佳实践**：在 `miniprogram-ci` 中设置 `es6: false`、`es7: false`、`minifyJS: true`，同时在 `vite.config.ts` 中对 `mp-weixin` 配置：
+     ```ts
+     esbuild: process.env.UNI_PLATFORM === "mp-weixin"
+       ? { target: "es2018", supported: { bigint: true } }
+       : undefined
+     ```
+     这样只精准降级 `??`、`?.`、`catch {}` 等 ES2019+/ES2020 语法，同时完整保留 ES2015 `class` 与 Kotlin/JS 原生 `BigInt` 字面量（[WA-001](WORKAROUNDS.md#wa-001)），主包体积零额外膨胀。
 
 2. **Gradle 9 的 `gradle/gradle-daemon-jvm.properties` 会覆盖 CI 的 `JAVA_HOME`**
    - 若 IDE 为 KMP 工程自动生成了 `gradle/gradle-daemon-jvm.properties`（例如锁定 `toolchainVendor=AZUL`、`toolchainVersion=21` 与 `api.foojay.io` 下载地址），Gradle 9 会优先遵循该文件而忽略容器的 `JAVA_HOME` / `-Dorg.gradle.java.home`，在离线或受限网络 CI 中直接报 `Toolchain auto-provisioning is not enabled`。

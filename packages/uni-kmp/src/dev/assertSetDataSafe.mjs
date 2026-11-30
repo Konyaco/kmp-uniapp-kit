@@ -3,8 +3,8 @@
  * 拦截 BigInt、非纯 POJO 原型链（Kotlin Class 实例）、Kotlin `$` 内部元数据字段与不可序列化值。
  */
 export function assertSetDataSafe(value, options = {}) {
-  const pathLabel = options.pathLabel ?? "$";
-  const forbidDollarKeys = options.forbidDollarKeys ?? true;
+  const pathLabel = options.pathLabel != null ? options.pathLabel : "$";
+  const forbidDollarKeys = options.forbidDollarKeys != null ? options.forbidDollarKeys : true;
 
   function walk(node, currentPath) {
     if (node === null || node === undefined) return;
@@ -28,7 +28,8 @@ export function assertSetDataSafe(value, options = {}) {
 
     const proto = Object.getPrototypeOf(node);
     if (proto !== Object.prototype && proto !== null) {
-      const ctorName = proto?.constructor?.name ?? "Unknown";
+      const ctorName =
+        proto && proto.constructor && proto.constructor.name ? proto.constructor.name : "Unknown";
       throw new Error(
         `[uni-kmp] WeChat setData unsafe: non-POJO instance (${ctorName}) detected at ${currentPath}.`,
       );
