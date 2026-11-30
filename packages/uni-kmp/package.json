@@ -1,0 +1,61 @@
+{
+  "name": "@konyaco/uni-kmp",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Vue 3 composables, Vite subpackage splitter, and dev-time setData guards for KMP JS + uni-app.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Konyaco/kmp-uniapp-kit.git",
+    "directory": "packages/uni-kmp"
+  },
+  "homepage": "https://github.com/Konyaco/kmp-uniapp-kit#readme",
+  "bugs": {
+    "url": "https://github.com/Konyaco/kmp-uniapp-kit/issues"
+  },
+  "keywords": [
+    "kmp",
+    "kotlin-multiplatform",
+    "uni-app",
+    "miniprogram",
+    "weixin",
+    "vite",
+    "vue3"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./src/index.mjs",
+  "module": "./src/index.mjs",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.mjs"
+    },
+    "./vue": {
+      "types": "./src/vue/index.d.ts",
+      "import": "./src/vue/index.mjs"
+    },
+    "./vite": {
+      "types": "./src/vite/vitePluginUniKmpSplit.d.ts",
+      "import": "./src/vite/vitePluginUniKmpSplit.mjs",
+      "require": "./src/vite/vitePluginUniKmpSplit.cjs"
+    },
+    "./dev": {
+      "types": "./src/dev/assertSetDataSafe.d.ts",
+      "import": "./src/dev/assertSetDataSafe.mjs"
+    }
+  },
+  "scripts": {
+    "test": "node --test ./test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "vue": "^3.4.0",
+    "vite": "^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": { "optional": true },
+    "vite": { "optional": true }
+  }
+}

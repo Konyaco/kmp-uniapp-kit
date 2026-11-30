@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run Kotlin tests & JS compilation
+        run: ./gradlew :kmp-uniapp-bridge:jvmTest :kmp-uniapp-bridge:compileKotlinJs :kmp-ts-schema:test
+
+      - name: Run uni-kmp tests
+        run: node --test ./packages/uni-kmp/test/*.test.mjs
+
+      - name: Check docs and workaround consistency
+        run: node ./scripts/check-oss-boundary.mjs
