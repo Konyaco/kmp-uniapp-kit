@@ -9,17 +9,26 @@ import kotlin.coroutines.resumeWithException
 
 internal fun resolveGlobalUni(): dynamic = js("typeof uni !== 'undefined' ? uni : null")
 
+internal fun hasJsFunction(obj: dynamic, name: String): Boolean =
+    obj != null && obj != undefined && js("typeof obj[name] === 'function'") as Boolean
+
 /**
  * 基于 `uni.request` 的轻量 HttpTransport。
  * 同时兼容微信小程序与 H5，不依赖浏览器 fetch / XMLHttpRequest / TextDecoder，
  * 且在协程取消（如页面卸载触发 ViewModelStore.clear()）时自动调用 `requestTask.abort()`。
+ *
+ * 推荐由 uni-app 宿主显式传入 [uniApi]，以兼容 H5 生产包中 `window.uni = {}` 空全局对象。
  */
-class UniHttpTransport : HttpTransport {
+class UniHttpTransport(
+    private val uniApi: UniHostApi? = null,
+) : HttpTransport {
     override suspend fun send(request: HttpRequest): RawHttpResponse =
         suspendCancellableCoroutine { cont ->
-            val uniApi = resolveGlobalUni()
-            if (uniApi == null) {
-                cont.resumeWithException(IllegalStateException("Global `uni` object is not available"))
+            val api: dynamic = uniApi ?: resolveGlobalUni()
+            if (!hasJsFunction(api, "request")) {
+                cont.resumeWithException(
+                    IllegalStateException("UniHostApi.request is not available (in uni-app H5, pass explicit uniApi from host)"),
+                )
                 return@suspendCancellableCoroutine
             }
 
@@ -65,7 +74,7 @@ class UniHttpTransport : HttpTransport {
                 }
             }
 
-            val task = uniApi.request(options)
+            val task = api.request(options)
             cont.invokeOnCancellation {
                 if (task != null && task != undefined && js("typeof task.abort === 'function'") as Boolean) {
                     task.abort()

@@ -93,4 +93,18 @@ const feed = useSharedSlice(vm.feedSlice);
 4. **受限网络 CI 用 `--init-script` 注入镜像，而非污染仓库配置**
    - 在无法直连境外源的 CI 环境中，通过 Gradle `--init-script` 在 `gradle.beforeSettings` 阶段对 `pluginManagement.repositories.all` 与 `dependencyResolutionManagement.repositories.all` 动态重写仓库 URL，可同时覆盖主工程与 `includeBuild` 依赖，无需改动开源库或本地开发配置。
 
+5. **uni-app H5 生产包中 `window.uni` 是空对象 `{}`，必须由宿主显式注入 `UniHostApi`**
+   - `@dcloudio/uni-h5` 在 H5 生产构建里只初始化空壳 `window.uni = {}`，并通过 `@dcloudio/vite-plugin-uni` 将业务 `.ts`/`.vue` 源码里的 `uni.request`、`uni.setStorageSync` 等静态改写为 `@dcloudio/uni-h5` 按需导入。
+   - KMP/JS 侧若直接访问全局 `uni`，在微信小程序中正常，但在 H5 生产包中会因空对象调用报错。
+   - **正确做法**：在宿主 TS 初始化 `SharedAppCore` 时显式构造并传入 `UniHostApi`：
+     ```ts
+     const uniHostApi = {
+       request: (options: UniApp.RequestOptions) => uni.request(options),
+       getStorageSync: (key: string) => uni.getStorageSync(key),
+       setStorageSync: (key: string, data: string) => uni.setStorageSync(key, data),
+       removeStorageSync: (key: string) => uni.removeStorageSync(key),
+     };
+     ```
+     交给 `UniHttpTransport(uniHostApi)` 与 `UniKeyValueStore(uniHostApi)`，即可让 H5 编译器静态改写生效，同时完整保留 Tree-Shaking。
+
 
