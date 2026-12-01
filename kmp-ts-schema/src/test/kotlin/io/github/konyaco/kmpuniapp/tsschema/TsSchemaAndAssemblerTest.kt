@@ -98,7 +98,7 @@ class TsSchemaAndAssemblerTest {
             exportDir.resolve("FeatureA.export.d.mts").writeText(
                 """
                 export declare class FeatureVmJs extends JsStateBridge.${'$'}metadata${'$'}.constructor<any> {}
-                export declare function hello(): FeatureVmJs;
+                export declare function hello(uniApi?: UniHostApi | null): FeatureVmJs;
                 """.trimIndent() + "\n",
             )
 
@@ -115,9 +115,15 @@ class TsSchemaAndAssemblerTest {
 
             val repairedDts = exportDir.resolve("FeatureA.export.d.mts").readText()
             assertTrue(repairedDts.contains("""import { JsStateBridge } from "../../../bridge/state/JsStateBridge.export.mjs";"""))
+            assertTrue(repairedDts.contains("""import { UniHostApi } from "../../../types/external-host-types.mjs";"""))
+
+            val externalTypesDts = dir.resolve("types/external-host-types.d.mts").readText()
+            assertTrue(externalTypesDts.contains("export interface UniHostApi"))
+            assertTrue(dir.resolve("types/external-host-types.mjs").exists())
 
             val rootDts = dir.resolve("demo-pkg.d.mts").readText()
             assertTrue(rootDts.contains("""export * from "./demo-pkg/com/example/FeatureA.export.mjs";"""))
+            assertTrue(rootDts.contains("""export * from "./types/external-host-types.mjs";"""))
 
             val entryMjs = dir.resolve("entries/feature-a.mjs").readText()
             assertTrue(entryMjs.contains("""export * from "../demo-pkg/com/example/FeatureA.export.mjs";"""))
